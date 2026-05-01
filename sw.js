@@ -1,7 +1,7 @@
 // サービスワーカー：オフラインでも動くようにファイルを保存（キャッシュ）するよ
 const CACHE_NAME = 'space-defense-cache-v1';
 const urlsToCache = [
-  './space_defense.html',
+  './index.html',
   './manifest.json',
   './アプリアイコン.png'
 ];

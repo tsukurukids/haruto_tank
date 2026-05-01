@@ -1,0 +1,15 @@
+{
+  "name": "Space Defense - 宇宙の防衛線",
+  "short_name": "Space Defense",
+  "start_url": "./space_defense.html",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "アプリアイコン.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

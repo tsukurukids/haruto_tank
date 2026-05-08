@@ -1078,8 +1078,8 @@
 
                     let cooldown = TURRET_FIRE_RATE;
                     if (player.upgradeType === UPGRADE_TYPES.LASER) cooldown = 1000;
-                    if (player.upgradeType === UPGRADE_TYPES.SENTINEL) cooldown = 50;
-                    if (player.upgradeType === UPGRADE_TYPES.OMNI_SENTINEL) cooldown = 300;
+                    if (player.upgradeType === UPGRADE_TYPES.SENTINEL) cooldown = 3000; // 3秒（3000ミリ秒）に1回にするよ
+                    if (player.upgradeType === UPGRADE_TYPES.OMNI_SENTINEL) cooldown = 3000; // 全方向も3秒にするよ
                     if (player.upgradeType === UPGRADE_TYPES.CLAW) {
                         const cycleTime = 5010;
                         const timeInCycle = now % cycleTime;

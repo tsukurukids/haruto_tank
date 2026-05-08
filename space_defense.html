@@ -1,0 +1,1761 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Defense - 宇宙の防衛線</title>
+    <!-- PWAの設定ファイルを読み込むよ -->
+    <link rel="manifest" href="manifest.json">
+    <!-- スマホでの表示をきれいに設定するよ -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Space Defense">
+    <link rel="apple-touch-icon" href="アプリアイコン.png">
+    <style>
+        /* CSS: 画面いっぱいに表示し、背景を黒にする */
+        body,
+        html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* UI表示のスタイル */
+        #ui-container {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #fff;
+            pointer-events: none;
+            text-shadow: 0 0 10px rgba(0, 255, 255, 0.7);
+        }
+
+        .ui-label {
+            font-size: 24px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            margin-bottom: 5px;
+        }
+
+        #level-up-toast {
+            position: absolute;
+            top: 25%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ffff00;
+            font-size: 48px;
+            font-weight: bold;
+            text-shadow: 0 0 20px #ffff00;
+            display: none;
+            pointer-events: none;
+            animation: fadeUp 1.5s ease-out;
+        }
+
+        @keyframes fadeUp {
+            0% {
+                opacity: 0;
+                transform: translate(-50%, -20%);
+            }
+
+            20% {
+                opacity: 1;
+                transform: translate(-50%, -50%);
+            }
+
+            80% {
+                opacity: 1;
+                transform: translate(-50%, -50%);
+            }
+
+            100% {
+                opacity: 0;
+                transform: translate(-50%, -80%);
+            }
+        }
+
+        /* ゲームオーバー画面 */
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ff4444;
+            text-align: center;
+            display: none;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 40px;
+            border: 2px solid #ff4444;
+            border-radius: 20px;
+            box-shadow: 0 0 30px rgba(255, 68, 68, 0.5);
+        }
+
+        h1 {
+            font-size: 64px;
+            margin: 0 0 20px 0;
+        }
+
+        p {
+            font-size: 24px;
+            color: #fff;
+        }
+
+        .restart-hint {
+            margin-top: 20px;
+            color: #888;
+            font-size: 16px;
+        }
+
+        /* シークレットコード入力 */
+        #secret-container {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            text-align: right;
+            pointer-events: auto;
+        }
+
+        #secret-input {
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid #444;
+            color: #44ff44;
+            padding: 5px 10px;
+            border-radius: 5px;
+            outline: none;
+            font-family: monospace;
+            width: 120px;
+            transition: all 0.3s;
+        }
+
+        #secret-input:focus {
+            border-color: #44ff44;
+            box-shadow: 0 0 10px rgba(68, 255, 68, 0.3);
+            width: 150px;
+        }
+
+        .secret-label {
+            color: #444;
+            font-size: 10px;
+            margin-bottom: 5px;
+            display: block;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* コード一覧表示 */
+        #code-display-list {
+            position: absolute;
+            top: 100px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid #44ff44;
+            padding: 15px;
+            border-radius: 10px;
+            color: #44ff44;
+            display: none;
+            font-size: 12px;
+            text-align: left;
+            z-index: 200;
+            box-shadow: 0 0 20px rgba(68, 255, 68, 0.2);
+        }
+
+        #code-display-list h4 {
+            margin: 0 0 10px 0;
+            border-bottom: 1px solid #44ff44;
+            padding-bottom: 5px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="ui-container">
+        <div class="ui-label">LEVEL: <span id="level">1</span></div>
+        <div class="ui-label">SCORE: <span id="score">0</span></div>
+        <div class="ui-label" style="color: #ffd700;">MONEY: <span id="money">0</span>円</div>
+        <div class="ui-label" style="font-size: 18px; color: #44ff44;">TURRETS: <span id="turret-count">0</span> / 10
+        </div>
+        <div style="font-size: 14px; margin-top: 5px; color: #888;">[矢印キー]: 移動 | [Eキー]: 大砲を設置 | [Zキー]: ロビーに戻る</div>
+    </div>
+
+    <!-- レベルアップ通知 -->
+    <div id="level-up-toast">LEVEL UP!</div>
+
+    <!-- 強化選択画面 -->
+    <div id="upgrade-screen">
+        <h2>強化を選択してください</h2>
+        <div class="upgrade-options-container">
+            <div class="upgrade-options">
+                <div class="upgrade-btn" id="btn-sentinel">
+                    <h3>守護の玉</h3>
+                    <p>20回まで敵を貫通し、5秒間戦場に残り続ける強力な光球</p>
+                    <span class="unlock-hint" id="hint-sentinel">Lv.2でアンロック</span>
+                </div>
+                <div class="upgrade-btn" id="btn-omni-sentinel">
+                    <h3>全方向の守護</h3>
+                    <p>守護の玉を全8方向に一斉射撃する究極の防衛形態</p>
+                    <span class="unlock-hint" id="hint-omni-sentinel">Lv.30 & 守護の玉 選択中に解放</span>
+                </div>
+                <div class="upgrade-btn" id="btn-claw">
+                    <h3>赤の斬撃</h3>
+                    <p>3方向に超高速の爪痕を刻む、禁断の兵器</p>
+                    <span class="unlock-hint" id="hint-claw">秘密のコードで解放</span>
+                </div>
+                <div class="upgrade-btn" id="btn-burst">
+                    <h3>2連射</h3>
+                    <p>素早いバースト射撃で敵を圧倒する</p>
+                    <span class="unlock-hint" id="hint-burst">Lv.5でアンロック</span>
+                </div>
+                <div class="upgrade-btn" id="btn-big">
+                    <h3>巨弾</h3>
+                    <p>敵を5体まで貫通する巨大な光弾を放つ</p>
+                    <span class="unlock-hint" id="hint-big">Lv.5でアンロック</span>
+                </div>
+                <div class="upgrade-btn" id="btn-laser">
+                    <h3>赤色レーザー</h3>
+                    <p>射線上の全ての敵を一瞬で焼き払う</p>
+                    <span class="unlock-hint" id="hint-laser">Lv.20でアンロック</span>
+                </div>
+            </div>
+        </div>
+        <p style="margin-top: 20px; color: #888; font-size: 14px;">(強化はどれか一つ選べます)</p>
+    </div>
+
+    <!-- ショップ（お店）画面 -->
+    <div id="shop-screen">
+        <div class="shop-content">
+            <h2 style="color: #00ccff; border-bottom: 2px solid #00ccff; padding-bottom: 10px;">闇の武器商人</h2>
+            <p style="font-size: 12px; color: #888; margin-bottom: 20px;">説明書を購入すると、進化ステーションで装備可能になります</p>
+
+            <div class="shop-item" onclick="buyUpgradeManual('sentinel', 100)">
+                <div class="item-info">
+                    <h4>守護の玉の説明書</h4>
+                    <p>価格: 100円</p>
+                </div>
+                <button class="buy-btn" id="buy-sentinel">購入</button>
+            </div>
+
+            <div class="shop-item" onclick="buyUpgradeManual('burst', 200)">
+                <div class="item-info">
+                    <h4>2連射の説明書</h4>
+                    <p>価格: 200円</p>
+                </div>
+                <button class="buy-btn" id="buy-burst-manual">購入</button>
+            </div>
+
+            <div class="shop-item" onclick="buyUpgradeManual('big', 200)">
+                <div class="item-info">
+                    <h4>巨弾の説明書</h4>
+                    <p>価格: 200円</p>
+                </div>
+                <button class="buy-btn" id="buy-big-manual">購入</button>
+            </div>
+
+            <div class="shop-item" onclick="buyUpgradeManual('laser', 500)">
+                <div class="item-info">
+                    <h4>レーザーの説明書</h4>
+                    <p>価格: 500円</p>
+                </div>
+                <button class="buy-btn" id="buy-laser-manual">購入</button>
+            </div>
+
+            <button class="close-btn" style="background: #00ccff;" onclick="hideManual()">ショップを出る</button>
+        </div>
+    </div>
+
+    <!-- コード一覧 -->
+    <div id="code-display-list">
+        <h4>AVAILABLE CODES</h4>
+        ・30 : Jump to Lv.30<br>
+        ・sentinel : Equip Sentinel Orb<br>
+        ・omni : Equip Omni-directional Sentinel<br>
+        ・禁断の爪 : Unlock Red Claw Slash<br>
+        ・コード表示999 : Show this list (10s)
+    </div>
+
+    <!-- シークレットコード -->
+    <div id="secret-container">
+        <span class="secret-label">Secret Code</span>
+        <input type="text" id="secret-input" placeholder="CODE..." autocomplete="off">
+    </div>
+
+    <!-- ゲームオーバー画面 -->
+    <div id="game-over">
+        <h1 id="game-over-title">GAME OVER</h1>
+        <p>最終スコア: <span id="final-score">0</span></p>
+        <p>最終レベル: <span id="final-level">1</span></p>
+        <p>所持金: <span id="final-money">0</span>円</p>
+        <p class="restart-hint">[Zキー]でロビーに戻る</p>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <style>
+        /* 追加・更新するスタイル */
+        #upgrade-screen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            border: 2px solid #ffd700;
+            border-radius: 20px;
+            padding: 30px;
+            text-align: center;
+            color: white;
+            display: none;
+            /* 初期状態は非表示 */
+            box-shadow: 0 0 50px rgba(255, 215, 0, 0.3);
+            z-index: 100;
+            max-width: 80%;
+            max-height: 80vh;
+        }
+
+        .upgrade-options-container {
+            max-height: 50vh;
+            overflow-y: auto;
+            margin-top: 20px;
+            padding: 20px;
+            /* スクロールバーのスタイル */
+            scrollbar-width: thin;
+            scrollbar-color: #ffd700 #222;
+        }
+
+        .upgrade-options-container::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .upgrade-options-container::-webkit-scrollbar-thumb {
+            background: #ffd700;
+            border-radius: 4px;
+        }
+
+        .upgrade-options {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 20px;
+        }
+
+        .upgrade-btn {
+            background: #222;
+            border: 1px solid #444;
+            padding: 20px;
+            border-radius: 15px;
+            cursor: pointer;
+            width: 200px;
+            transition: all 0.3s;
+            position: relative;
+        }
+
+        .upgrade-btn:hover:not(.locked) {
+            background: #333;
+            transform: translateY(-5px);
+            border-color: #ffd700;
+            box-shadow: 0 5px 15px rgba(255, 215, 0, 0.2);
+        }
+
+        .upgrade-btn.selected {
+            border-color: #ffd700;
+            background: #443300;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.4);
+        }
+
+        .upgrade-btn.locked {
+            opacity: 0.5;
+            cursor: not-allowed;
+            background: #111;
+        }
+
+        .unlock-hint {
+            display: block;
+            margin-top: 10px;
+            font-size: 12px;
+            color: #ff5555;
+        }
+
+        #btn-burst:hover:not(.locked) {
+            border-color: #ffd700;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.4);
+        }
+
+        #btn-big:hover:not(.locked) {
+            border-color: #00ffff;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.4);
+        }
+
+        #btn-laser:hover:not(.locked) {
+            border-color: #ff4444;
+            box-shadow: 0 0 20px rgba(255, 68, 68, 0.4);
+        }
+
+        #btn-laser.selected {
+            border-color: #ff4444;
+            background: #441111;
+            box-shadow: 0 0 20px rgba(255, 68, 68, 0.4);
+        }
+
+        #btn-sentinel:hover:not(.locked) {
+            border-color: #ba55d3;
+            box-shadow: 0 0 20px rgba(186, 85, 211, 0.4);
+        }
+
+        #btn-sentinel.selected {
+            border-color: #ba55d3;
+            background: #2e0854;
+            box-shadow: 0 0 20px rgba(186, 85, 211, 0.4);
+        }
+
+        #btn-omni-sentinel:hover:not(.locked) {
+            border-color: #ffd700;
+            box-shadow: 0 0 30px rgba(255, 215, 0, 0.5);
+        }
+
+        #btn-omni-sentinel.selected {
+            border-color: #ffd700;
+            background: #443300;
+            box-shadow: 0 0 30px rgba(255, 215, 0, 0.6);
+        }
+
+        #btn-claw:hover:not(.locked) {
+            border-color: #ff0000;
+            box-shadow: 0 0 40px rgba(255, 0, 0, 0.6);
+        }
+
+        #btn-claw.selected {
+            border-color: #ff0000;
+            background: #330000;
+            box-shadow: 0 0 40px rgba(255, 0, 0, 0.7);
+        }
+
+        /* ショップ画面 */
+        #shop-screen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 10, 20, 0.95);
+            border: 2px solid #00ccff;
+            border-radius: 20px;
+            padding: 30px;
+            color: white;
+            display: none;
+            z-index: 150;
+            width: 450px;
+            max-height: 85vh;
+            overflow-y: auto;
+            box-shadow: 0 0 50px rgba(0, 204, 255, 0.2);
+        }
+
+        .shop-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 10px;
+            border: 1px solid transparent;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        .shop-item:hover:not(.purchased) {
+            background: rgba(0, 204, 255, 0.1);
+            border-color: #00ccff;
+        }
+
+        .shop-item.purchased {
+            opacity: 0.6;
+            cursor: default;
+        }
+
+        .item-info h4 {
+            margin: 0;
+            color: #00ccff;
+        }
+
+        .item-info p {
+            margin: 5px 0 0 0;
+            font-size: 12px;
+            color: #ffd700;
+        }
+
+        .buy-btn {
+            background: transparent;
+            border: 1px solid #00ccff;
+            color: #00ccff;
+            padding: 5px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .buy-btn:hover:not(:disabled) {
+            background: #00ccff;
+            color: #000;
+        }
+
+        .buy-btn:disabled {
+            border-color: #666;
+            color: #666;
+        }
+
+        .close-btn {
+            background: #44ff44;
+            color: #000;
+            border: none;
+            padding: 10px 30px;
+            border-radius: 10px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 15px;
+            transition: all 0.2s;
+            width: 100%;
+        }
+
+        .close-btn:hover {
+            background: #fff;
+            transform: scale(1.05);
+        }
+    </style>
+
+    <script>
+        // --- 設定値 ---
+        const PLAYER_SPEED = 5;
+        const TURRET_COOLDOWN = 1000;
+        const TURRET_FIRE_RATE = 800;
+        const ENEMY_BASE_SPEED = 2;
+        const MAX_TURRETS = 10;
+
+        // --- ゲームの状態管理 ---
+        const STATE = {
+            LOBBY: 'lobby',
+            BATTLE: 'battle',
+            GAMEOVER: 'gameover'
+        };
+        const UPGRADE_TYPES = {
+            NONE: 'none',
+            SENTINEL: 'sentinel', // 守護の玉
+            OMNI_SENTINEL: 'omni_sentinel', // 全方向の守護
+            CLAW: 'claw', // 赤の斬撃 (NEW)
+            BURST: 'burst', // 2連射
+            BIG: 'big',      // 巨弾
+            LASER: 'laser'   // レーザー
+        };
+        let gameState = STATE.LOBBY;
+
+        // --- キャンバスの初期化 ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const moneyElement = document.getElementById('money');
+        const levelElement = document.getElementById('level');
+        const turretCountElement = document.getElementById('turret-count');
+        const levelUpToast = document.getElementById('level-up-toast');
+        const gameOverScreen = document.getElementById('game-over');
+        const gameOverTitle = document.getElementById('game-over-title');
+        const finalScoreElement = document.getElementById('final-score');
+        const finalLevelElement = document.getElementById('final-level');
+        const finalMoneyElement = document.getElementById('final-money');
+
+        // 強化画面の要素
+        const upgradeScreen = document.getElementById('upgrade-screen');
+        const btnSentinel = document.getElementById('btn-sentinel');
+        const btnOmniSentinel = document.getElementById('btn-omni-sentinel');
+        const btnClaw = document.getElementById('btn-claw');
+        const btnBurst = document.getElementById('btn-burst');
+        const btnBig = document.getElementById('btn-big');
+        const btnLaser = document.getElementById('btn-laser');
+        const hintSentinel = document.getElementById('hint-sentinel');
+        const hintOmniSentinel = document.getElementById('hint-omni-sentinel');
+        const hintClaw = document.getElementById('hint-claw');
+        const hintBurst = document.getElementById('hint-burst');
+        const hintBig = document.getElementById('hint-big');
+        const hintLaser = document.getElementById('hint-laser');
+        const secretInput = document.getElementById('secret-input');
+        const secretContainer = document.getElementById('secret-container');
+        const codeDisplayList = document.getElementById('code-display-list');
+
+        let width, height;
+        let score = 0;
+        let money = 0;
+        let level = 1;
+        let isUpgradeMenuOpen = false;
+        let isManualOpen = false;
+        let isClawUnlocked = false; // 購入またはコード入力で解放
+        let isEnemyHellMode = false; // 敵増加モードフラグ
+
+        const manualScreen = document.getElementById('shop-screen');
+
+        // 購入状態の管理
+        const purchasedUpgrades = {
+            [UPGRADE_TYPES.SENTINEL]: false,
+            [UPGRADE_TYPES.BURST]: false,
+            [UPGRADE_TYPES.BIG]: false,
+            [UPGRADE_TYPES.LASER]: false,
+            [UPGRADE_TYPES.CLAW]: false
+        };
+
+        // --- 秘伝のコード処理 ---
+        secretInput.addEventListener('keydown', (e) => {
+            if (e.code === 'Enter') {
+                const code = secretInput.value.toLowerCase().trim();
+                processSecretCode(code);
+                secretInput.value = '';
+                secretInput.blur();
+            }
+        });
+
+        function processSecretCode(code) {
+            let success = false;
+            if (code === '30') {
+                level = 30;
+                success = true;
+            } else if (code === '100') {
+                level = 100;
+                success = true;
+            } else if (code === '1000') {
+                level = 1000;
+                success = true;
+            } else if (code === 'sentinel') {
+                level = Math.max(level, 2);
+                player.upgradeType = UPGRADE_TYPES.SENTINEL;
+                success = true;
+            } else if (code === 'omni') {
+                level = Math.max(level, 30);
+                player.upgradeType = UPGRADE_TYPES.OMNI_SENTINEL;
+                success = true;
+            } else if (code === '禁断の爪') {
+                isClawUnlocked = true;
+                player.upgradeType = UPGRADE_TYPES.CLAW; // その場で装備
+                purchasedUpgrades[UPGRADE_TYPES.CLAW] = true;
+                success = true;
+            } else if (code === '敵増える') {
+                isEnemyHellMode = true;
+                success = true;
+            } else if (code === 'コード表示999') {
+                codeDisplayList.style.display = 'block';
+                setTimeout(() => {
+                    codeDisplayList.style.display = 'none';
+                }, 10000); // 10秒間表示
+                success = true;
+            }
+
+            if (success) {
+                levelElement.innerText = level;
+                levelUpToast.innerText = "CODE ACCEPTED!";
+                levelUpToast.style.display = 'block';
+                setTimeout(() => { levelUpToast.style.display = 'none'; levelUpToast.innerText = "LEVEL UP!"; }, 1500);
+            }
+        }
+
+        // --- ゲームの状態を保持する変数 ---
+        const player = {
+            x: 0,
+            y: 0,
+            z: 0,  // 高さ
+            vz: 0, // 垂直速度
+            radius: 20,
+            lastTurretTime: 0,
+            upgradeType: UPGRADE_TYPES.NONE
+        };
+        const GRAVITY = 0.8;
+        const JUMP_FORCE = -15;
+
+        // ポータルの設定
+        const portal = {
+            x: 0,
+            y: 0,
+            radius: 50,
+            angle: 0
+        };
+
+        // 強化ステーションの設定 (1つに統合)
+        const upgradeStation = {
+            x: 0,
+            y: 0,
+            size: 60,
+            color: '#ffd700',
+            angle: 0
+        };
+
+        // 説明書のお店
+        const shopStation = {
+            x: 0,
+            y: 0,
+            size: 50,
+            color: '#00ccff',
+            angle: 0
+        };
+
+        const keys = {};
+        const stars = [];
+        let turrets = [];
+        let bullets = [];
+        let enemies = [];
+        let cameraAngle = 0; // カメラの回転角度
+
+        // --- 3D座標を画面座標に変換する魔法の関数 ---
+        function worldToScreen(worldX, worldY, worldZ = 0) {
+            // プレイヤーからの相対位置
+            let dx = worldX - player.x;
+            let dy = worldY - player.y;
+
+            // カメラの角度に合わせて回転させる
+            let rx = dx * Math.cos(cameraAngle) - dy * Math.sin(cameraAngle);
+            let ry = dx * Math.sin(cameraAngle) + dy * Math.cos(cameraAngle);
+
+            // 奥行き(ry)に応じたスケール
+            // ryがマイナス(奥)なら小さく、プラス(手前)なら大きく
+            const perspective = 400;
+            const scale = perspective / (perspective - ry);
+
+            return {
+                x: width / 2 + rx * scale,
+                y: height * 0.6 + ry * scale * 0.5 - worldZ * scale,
+                scale: scale * 1.0,
+                depth: ry // ソート用の深さ
+            };
+        }
+
+        function get3DScale(y) {
+            // worldToScreenを使うので、これは互換性のために残すか、整理する
+            return 1.0;
+        }
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            if (player.x === 0 && player.y === 0) {
+                player.x = width / 2;
+                player.y = height / 2;
+            }
+            portal.x = width * 0.8;
+            portal.y = height / 2;
+
+            // 強化ステーションを左側に配置
+            upgradeStation.x = width * 0.2;
+            upgradeStation.y = height / 2;
+
+            // ショップを中央下側に配置
+            shopStation.x = width / 2;
+            shopStation.y = height * 0.8;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        // 強化ボタンのクリックイベント
+        btnSentinel.onclick = () => selectUpgrade(UPGRADE_TYPES.SENTINEL);
+        btnOmniSentinel.onclick = () => selectUpgrade(UPGRADE_TYPES.OMNI_SENTINEL);
+        btnClaw.onclick = () => selectUpgrade(UPGRADE_TYPES.CLAW);
+        btnBurst.onclick = () => selectUpgrade(UPGRADE_TYPES.BURST);
+        btnBig.onclick = () => selectUpgrade(UPGRADE_TYPES.BIG);
+        btnLaser.onclick = () => selectUpgrade(UPGRADE_TYPES.LASER);
+
+        function showUpgradeScreen() {
+            if (isUpgradeMenuOpen) return;
+            isUpgradeMenuOpen = true;
+            upgradeScreen.style.display = 'block';
+
+            // 各ボタンの解放状態チェック
+            updateBtnState(btnSentinel, hintSentinel, 2, UPGRADE_TYPES.SENTINEL);
+
+            // 赤の斬撃
+            if (!isClawUnlocked && !purchasedUpgrades[UPGRADE_TYPES.CLAW]) {
+                btnClaw.style.display = 'none';
+                btnClaw.classList.add('locked');
+                hintClaw.style.display = 'block';
+                hintClaw.innerText = "説明書が必要";
+            } else {
+                updateBtnState(btnClaw, hintClaw, 1, UPGRADE_TYPES.CLAW);
+            }
+
+            // 全方向の守護は「守護の玉」選択中かつLv.30以上
+            if (!purchasedUpgrades[UPGRADE_TYPES.SENTINEL]) {
+                btnOmniSentinel.style.display = 'none';
+            } else {
+                btnOmniSentinel.style.display = 'block';
+                const isOmniLocked = (player.upgradeType !== UPGRADE_TYPES.SENTINEL && player.upgradeType !== UPGRADE_TYPES.OMNI_SENTINEL) || level < 30;
+                if (isOmniLocked) {
+                    btnOmniSentinel.classList.add('locked');
+                    hintOmniSentinel.style.display = 'block';
+                    if (level < 30) {
+                        hintOmniSentinel.innerText = "Lv.30でアンロック";
+                    } else {
+                        hintOmniSentinel.innerText = "守護の玉を選択中に解放";
+                    }
+                } else {
+                    btnOmniSentinel.classList.remove('locked');
+                    hintOmniSentinel.style.display = 'none';
+                }
+            }
+
+            updateBtnState(btnBurst, hintBurst, 5, UPGRADE_TYPES.BURST);
+            updateBtnState(btnBig, hintBig, 5, UPGRADE_TYPES.BIG);
+            updateBtnState(btnLaser, hintLaser, 20, UPGRADE_TYPES.LASER);
+
+            // 現在の選択をハイライト
+            btnSentinel.classList.toggle('selected', player.upgradeType === UPGRADE_TYPES.SENTINEL);
+            btnOmniSentinel.classList.toggle('selected', player.upgradeType === UPGRADE_TYPES.OMNI_SENTINEL);
+            btnClaw.classList.toggle('selected', player.upgradeType === UPGRADE_TYPES.CLAW);
+            btnBurst.classList.toggle('selected', player.upgradeType === UPGRADE_TYPES.BURST);
+            btnBig.classList.toggle('selected', player.upgradeType === UPGRADE_TYPES.BIG);
+            btnLaser.classList.toggle('selected', player.upgradeType === UPGRADE_TYPES.LASER);
+        }
+
+        function updateBtnState(btn, hint, requiredLevel, type) {
+            // 赤の斬撃だけは、コードで解放済み(isClawUnlocked)なら購入していなくても表示する
+            const isManualLocked = type && !purchasedUpgrades[type] && (type !== UPGRADE_TYPES.CLAW || !isClawUnlocked);
+
+            if (isManualLocked) {
+                btn.style.display = 'none'; // 説明書がなければ「そもそも見えない」
+                return;
+            }
+
+            btn.style.display = 'block'; // 説明書があれば表示してレベル判定
+            const isLevelLocked = level < requiredLevel;
+
+            if (isLevelLocked) {
+                btn.classList.add('locked');
+                hint.style.display = 'block';
+                hint.innerText = "Lv." + requiredLevel + "でアンロック";
+            } else {
+                btn.classList.remove('locked');
+                hint.style.display = 'none';
+            }
+        }
+
+        function selectUpgrade(type) {
+            let requiredLevel = 5;
+            if (type === UPGRADE_TYPES.SENTINEL) requiredLevel = 2;
+            if (type === UPGRADE_TYPES.OMNI_SENTINEL) {
+                if (player.upgradeType !== UPGRADE_TYPES.SENTINEL && player.upgradeType !== UPGRADE_TYPES.OMNI_SENTINEL) return;
+                requiredLevel = 30;
+            }
+            if (type === UPGRADE_TYPES.CLAW) {
+                if (!isClawUnlocked && !purchasedUpgrades[UPGRADE_TYPES.CLAW]) return;
+                requiredLevel = 1; // 解放済みならレベル不問
+            }
+            if (type === UPGRADE_TYPES.LASER) requiredLevel = 20;
+
+            if (level < requiredLevel) return;
+            // クローの場合は code で解放済み(isClawUnlocked)なら購入チェックをパスする
+            const bypassPurchase = (type === UPGRADE_TYPES.CLAW && isClawUnlocked);
+            if (type !== UPGRADE_TYPES.NONE && type !== UPGRADE_TYPES.OMNI_SENTINEL && !purchasedUpgrades[type] && !bypassPurchase) return;
+
+            player.upgradeType = type;
+            hideUpgradeScreen();
+        }
+
+        function hideUpgradeScreen() {
+            isUpgradeMenuOpen = false;
+            upgradeScreen.style.display = 'none';
+        }
+
+        function showManual() {
+            if (isManualOpen) return;
+            isManualOpen = true;
+            manualScreen.style.display = 'block';
+        }
+
+        function hideManual() {
+            isManualOpen = false;
+            manualScreen.style.display = 'none';
+        }
+
+        // 購入処理
+        function buyUpgradeManual(type, cost) {
+            if (purchasedUpgrades[type]) return;
+            if (money < cost) {
+                alert("お金が足りません！");
+                return;
+            }
+
+            money -= cost;
+            moneyElement.innerText = money;
+            purchasedUpgrades[type] = true;
+
+            // クローは特殊フラグも立てる
+            if (type === UPGRADE_TYPES.CLAW) isClawUnlocked = true;
+
+            // UIの更新 (ボタンを無効化するなど)
+            updateShopUI();
+        }
+
+        function updateShopUI() {
+            for (const type in purchasedUpgrades) {
+                if (purchasedUpgrades[type]) {
+                    const btnId = `buy-${type}${type === 'sentinel' ? '' : '-manual'}`;
+                    const btn = document.getElementById(btnId);
+                    if (btn) {
+                        btn.innerText = "購入済み";
+                        btn.disabled = true;
+                        btn.parentElement.classList.add('purchased');
+                    }
+                }
+            }
+        }
+
+        for (let i = 0; i < 200; i++) {
+            stars.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                size: Math.random() * 2,
+                opacity: Math.random()
+            });
+        }
+
+        window.addEventListener('keydown', (e) => keys[e.code] = true);
+        window.addEventListener('keyup', (e) => keys[e.code] = false);
+
+        // --- クラス定義 ---
+
+        class Enemy {
+            constructor() {
+                // プレイヤーから 少し離れた ランダムな場所に スポーンさせる
+                const angle = Math.random() * Math.PI * 2;
+                const distance = 800 + Math.random() * 400; // 800〜1200の距離
+
+                this.x = player.x + Math.cos(angle) * distance;
+                this.y = player.y + Math.sin(angle) * distance;
+
+                this.z = 0;
+                this.vz = 0;
+                this.radius = 15;
+                this.speed = ENEMY_BASE_SPEED + (level * 0.4);
+                if (isEnemyHellMode) {
+                    this.speed *= 3; // 速度を3倍に
+                }
+
+                // ランダムな色を設定 (0〜360の色合い)
+                this.hue = Math.floor(Math.random() * 360);
+                this.colorLight = `hsl(${this.hue}, 100%, 70%)`;
+                this.colorDark = `hsl(${this.hue}, 100%, 30%)`;
+                this.shadowColor = `hsl(${this.hue}, 100%, 50%)`;
+            }
+
+            update() {
+                const scale = get3DScale(this.y);
+                const dx = player.x - this.x;
+                const dy = player.y - this.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+
+                // 3D的なスピード調整
+                const moveSpeed = this.speed * scale;
+                this.x += (dx / dist) * moveSpeed;
+                this.y += (dy / dist) * moveSpeed;
+
+                // ふわふわ浮かぶ動き
+                this.z = 10 + Math.sin(performance.now() / 300) * 10;
+
+                if (dist < (player.radius + this.radius) * scale && Math.abs(player.z - this.z) < 20) {
+                    endGame();
+                }
+            }
+
+            draw() {
+                const screen = worldToScreen(this.x, this.y, this.z);
+                if (screen.scale < 0) return; // 画面外(後ろ)なら描かない
+
+                ctx.save();
+                ctx.translate(screen.x, screen.y);
+                ctx.scale(screen.scale, screen.scale);
+
+                // 足元の影 (z=0の位置に描く)
+                const shadowPos = worldToScreen(this.x, this.y, 0);
+                // 影は本体とは別に描く必要があるが、簡易的にここで描く
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+                ctx.beginPath();
+                ctx.ellipse(0, this.z * screen.scale, this.radius, this.radius / 2, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 敵の本体
+                const grad = ctx.createRadialGradient(-5, -10, 2, 0, -5, this.radius);
+                grad.addColorStop(0, this.colorLight);
+                grad.addColorStop(1, this.colorDark);
+
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = grad;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = this.shadowColor;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+
+                // 目のライト (正面を向く)
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(-6, -4, 12, 3);
+                ctx.fillStyle = '#ffcccc';
+                ctx.fillRect(-2, -3, 4, 1); // 瞳のような光
+
+                ctx.restore();
+            }
+        }
+
+        class Turret {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.size = 30;
+                this.lastFireTime = 0;
+                this.burstCount = 0;
+                this.isFiringBurst = false;
+                this.angle = 0; // 敵（てき）を向く角度
+                this.recoil = 0; // 撃（う）った時の反動（はんどう）
+            }
+
+            update(now) {
+                // 撃ったあとの反動をゆっくり戻すよ
+                this.recoil *= 0.85;
+
+                let closestEnemy = null;
+                let minDist = Infinity;
+                enemies.forEach(enemy => {
+                    const dx = enemy.x - this.x;
+                    const dy = enemy.y - this.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        closestEnemy = enemy;
+                    }
+                });
+
+                if (!closestEnemy) return;
+
+                const dx = closestEnemy.x - this.x;
+                const dy = closestEnemy.y - this.y;
+                // 敵の方向を計算して、大砲の向きを変えるよ
+                const targetAngle = Math.atan2(dy, dx);
+                this.angle = targetAngle;
+
+                if (this.isFiringBurst) {
+                    if (now - this.lastFireTime > 150) {
+                        this.shoot(this.angle);
+                        this.burstCount++;
+                        this.lastFireTime = now;
+                        if (this.burstCount >= 2) {
+                            this.isFiringBurst = false;
+                            this.burstCount = 0;
+                        }
+                    }
+                } else {
+                    // 赤の斬撃専用
+                    if (player.upgradeType === UPGRADE_TYPES.CLAW) {
+                        this.lastSlowClawTime = this.lastSlowClawTime || 0;
+                        if (now - this.lastSlowClawTime > 1200) {
+                            for (let i = 0; i < 12; i++) {
+                                const slowAngle = i * (Math.PI / 6);
+                                bullets.push({
+                                    x: this.x,
+                                    y: this.y,
+                                    vx: Math.cos(slowAngle) * 3,
+                                    vy: Math.sin(slowAngle) * 3,
+                                    radius: 12,
+                                    hitsLeft: 50,
+                                    color: '#ff6666',
+                                    startTime: performance.now(),
+                                    duration: 10000,
+                                    stopTime: null,
+                                    isSentinel: false,
+                                    isClaw: true,
+                                    isSub: true,
+                                    angle: slowAngle
+                                });
+                            }
+                            this.lastSlowClawTime = now;
+                        }
+                    }
+
+                    let cooldown = TURRET_FIRE_RATE;
+                    if (player.upgradeType === UPGRADE_TYPES.LASER) cooldown = 1000;
+                    if (player.upgradeType === UPGRADE_TYPES.SENTINEL) cooldown = 3000; // 3秒（3000ミリ秒）に1回にするよ
+                    if (player.upgradeType === UPGRADE_TYPES.OMNI_SENTINEL) cooldown = 3000; // 全方向も3秒にするよ
+                    if (player.upgradeType === UPGRADE_TYPES.CLAW) {
+                        const cycleTime = 5010;
+                        const timeInCycle = now % cycleTime;
+                        cooldown = (timeInCycle < 5000) ? 0.001 : 10000;
+                    }
+
+                    if (now - this.lastFireTime > cooldown) {
+                        if (player.upgradeType === UPGRADE_TYPES.BURST) {
+                            this.isFiringBurst = true;
+                            this.burstCount = 1;
+                            this.shoot(this.angle);
+                        } else if (player.upgradeType === UPGRADE_TYPES.BIG) {
+                            this.shoot(this.angle, 15);
+                        } else if (player.upgradeType === UPGRADE_TYPES.SENTINEL) {
+                            this.shoot(this.angle, 8);
+                        } else if (player.upgradeType === UPGRADE_TYPES.OMNI_SENTINEL) {
+                            for (let i = 0; i < 8; i++) {
+                                this.shoot(i * Math.PI / 4, 8);
+                            }
+                        } else if (player.upgradeType === UPGRADE_TYPES.CLAW) {
+                            const spread = 0.2;
+                            for (let i = -2; i <= 2; i++) {
+                                this.shoot(this.angle + i * spread, 10);
+                            }
+                        } else if (player.upgradeType === UPGRADE_TYPES.LASER) {
+                            this.fireLaser(this.angle, now);
+                        } else {
+                            this.shoot(this.angle);
+                        }
+                        this.lastFireTime = now;
+                    }
+                }
+            }
+
+            fireLaser(angle, now) {
+                this.recoil = 15; // レーザーの反動
+                const laserWidth = 6;
+                const maxLength = Math.max(width, height) * 1.5;
+
+                for (let i = enemies.length - 1; i >= 0; i--) {
+                    const e = enemies[i];
+                    const dx = e.x - this.x;
+                    const dy = e.y - this.y;
+                    const localX = dx * Math.cos(-angle) - dy * Math.sin(-angle);
+                    const localY = dx * Math.sin(-angle) + dy * Math.cos(-angle);
+
+                    if (localX > 0 && Math.abs(localY) < (laserWidth + e.radius)) {
+                        enemies.splice(i, 1);
+                        score++;
+                        scoreElement.innerText = score;
+                        const gain = Math.floor(Math.random() * 10) + 1;
+                        money += gain;
+                        moneyElement.innerText = money;
+                        checkLevelUp();
+                    }
+                }
+
+                bullets.push({
+                    x: this.x,
+                    y: this.y,
+                    vx: 0, vy: 0,
+                    radius: 0,
+                    isLaserEffect: true,
+                    laserAngle: angle,
+                    life: 10,
+                    color: '#ff0000'
+                });
+            }
+
+            shoot(angle, radius = 5) {
+                this.recoil = 10; // 弾を撃った時の反動
+                let hits = 1;
+                let color = '#44ccff';
+                let duration = null;
+                let stopTime = null;
+                let isSentinel = false;
+                let isClaw = false;
+
+                if (player.upgradeType === UPGRADE_TYPES.BIG) {
+                    hits = 5;
+                    color = '#00ffff';
+                    this.recoil = 20; // 巨弾は反動が大きい
+                } else if (player.upgradeType === UPGRADE_TYPES.SENTINEL || player.upgradeType === UPGRADE_TYPES.OMNI_SENTINEL) {
+                    hits = 20;
+                    color = '#ba55d3';
+                    duration = 5000;
+                    stopTime = 200;
+                    isSentinel = true;
+                } else if (player.upgradeType === UPGRADE_TYPES.CLAW) {
+                    hits = 50;
+                    color = '#ff0000';
+                    duration = 1000;
+                    isClaw = true;
+                }
+
+                let velocity = 12;
+                if (player.upgradeType === UPGRADE_TYPES.CLAW) velocity = 40;
+
+                bullets.push({
+                    x: this.x,
+                    y: this.y,
+                    vx: Math.cos(angle) * velocity,
+                    vy: Math.sin(angle) * velocity,
+                    radius: radius,
+                    hitsLeft: hits,
+                    color: color,
+                    startTime: performance.now(),
+                    duration: duration,
+                    stopTime: stopTime || null,
+                    isSentinel: isSentinel || false,
+                    isClaw: isClaw || false,
+                    angle: angle
+                });
+            }
+
+            draw() {
+                const screen = worldToScreen(this.x, this.y, 0);
+                if (screen.scale < 0) return;
+
+                ctx.save();
+                ctx.translate(screen.x, screen.y);
+                ctx.scale(screen.scale, screen.scale);
+
+                // 強化に応じた色を決めるよ
+                let energyColor = "#44ff44";
+                if (player.upgradeType === UPGRADE_TYPES.BURST) energyColor = "#ffd700";
+                if (player.upgradeType === UPGRADE_TYPES.BIG) energyColor = "#00ffff";
+                if (player.upgradeType === UPGRADE_TYPES.LASER) energyColor = "#ff4444";
+                if (player.upgradeType === UPGRADE_TYPES.SENTINEL || player.upgradeType === UPGRADE_TYPES.OMNI_SENTINEL) energyColor = "#ba55d3";
+                if (player.upgradeType === UPGRADE_TYPES.CLAW) energyColor = "#ff0000";
+
+                // 足元の影
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+                ctx.beginPath(); ctx.ellipse(0, 0, 30, 15, 0, 0, Math.PI * 2); ctx.fill();
+
+                // 1. 土台（だいざ）を重厚（じゅうこう）にするよ
+                ctx.fillStyle = '#222';
+                ctx.fillRect(-20, -10, 40, 15);
+                ctx.fillStyle = '#444';
+                ctx.fillRect(-20, -15, 40, 5); // 上のフチ
+
+                // 2. 回転する大砲（たいほう）の本体
+                ctx.save();
+                ctx.translate(0, -15);
+                ctx.rotate(this.angle + cameraAngle); // カメラの回転分も合わせるよ
+
+                // 砲身（ほうしん）
+                // 反動（this.recoil）で後ろに下がる動きをつけるよ
+                ctx.fillStyle = '#333';
+                ctx.fillRect(-this.recoil, -5, 30, 10);
+                ctx.fillStyle = '#555';
+                ctx.fillRect(-this.recoil, -5, 5, 10); // 砲身の付け根
+
+                // 砲塔（ほうとう）の丸い部分
+                const grad = ctx.createRadialGradient(-5, -5, 2, 0, 0, 15);
+                grad.addColorStop(0, '#666');
+                grad.addColorStop(1, '#222');
+                ctx.fillStyle = grad;
+                ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill();
+
+                // エネルギーランプ（ピカピカ光るよ！）
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = energyColor;
+                ctx.fillStyle = energyColor;
+                ctx.beginPath(); ctx.arc(-5, -5, 4, 0, Math.PI * 2); ctx.fill();
+                ctx.shadowBlur = 0;
+
+                ctx.restore();
+                ctx.restore();
+            }
+        }
+
+        function endGame(isRetreat = false) {
+            gameState = STATE.GAMEOVER;
+            gameOverScreen.style.display = 'block';
+            gameOverTitle.innerText = isRetreat ? "BATTLE SUMMARY" : "GAME OVER";
+            finalScoreElement.innerText = score;
+            finalLevelElement.innerText = level;
+            finalMoneyElement.innerText = money;
+        }
+
+        function drawLobby() {
+            const entities = [];
+
+            ctx.fillStyle = "white";
+            ctx.textAlign = "center";
+            ctx.font = "20px Arial";
+            ctx.fillText("Q キーでカメラ回転", width / 2, 40);
+
+            // 進化ステーション (もっと立体的にするよ！)
+            upgradeStation.angle += 0.02;
+            entities.push({
+                y: upgradeStation.y,
+                depth: worldToScreen(upgradeStation.x, upgradeStation.y).depth,
+                draw: () => {
+                    const screen = worldToScreen(upgradeStation.x, upgradeStation.y);
+                    if (screen.scale < 0) return;
+                    ctx.save();
+                    ctx.translate(screen.x, screen.y);
+                    ctx.scale(screen.scale, screen.scale);
+
+                    // 足元の影（かげ）を描くよ
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+                    ctx.beginPath(); ctx.ellipse(0, 0, 50, 25, 0, 0, Math.PI * 2); ctx.fill();
+
+                    // 1. 土台（だいざ）を立体的に描くよ
+                    // 横の面（暗い色で奥行きを出すよ）
+                    ctx.fillStyle = '#333';
+                    ctx.beginPath();
+                    ctx.moveTo(-40, 5); ctx.lineTo(40, 5);
+                    ctx.lineTo(30, -15); ctx.lineTo(-30, -15);
+                    ctx.closePath(); ctx.fill();
+
+                    // 上の面（少し明るい色にするよ）
+                    ctx.fillStyle = '#555';
+                    ctx.beginPath();
+                    ctx.moveTo(-40, 5); ctx.lineTo(40, 5);
+                    ctx.lineTo(40, 15); ctx.lineTo(-40, 15);
+                    ctx.closePath(); ctx.fill();
+
+                    // 2. 浮いているクリスタルを立体的に描くよ
+                    const bounce = Math.sin(performance.now() / 500) * 10; // ふわふわ動かすよ
+                    ctx.translate(0, -45 + bounce);
+                    ctx.rotate(upgradeStation.angle);
+
+                    const size = 25;
+                    // クリスタルの右半分（明るい色）
+                    ctx.fillStyle = '#ffd700';
+                    ctx.beginPath();
+                    ctx.moveTo(0, -size); ctx.lineTo(size / 2, 0); ctx.lineTo(0, size); ctx.lineTo(0, -size);
+                    ctx.fill();
+
+                    // クリスタルの左半分（影の色）
+                    ctx.fillStyle = '#b8860b';
+                    ctx.beginPath();
+                    ctx.moveTo(0, -size); ctx.lineTo(-size / 2, 0); ctx.lineTo(0, size); ctx.lineTo(0, -size);
+                    ctx.fill();
+
+                    // 3. キラキラ光るエフェクト
+                    ctx.shadowBlur = 20;
+                    ctx.shadowColor = '#ffd700';
+                    ctx.strokeStyle = '#fff';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.restore();
+
+                    // 「進化」という文字を出すよ
+                    ctx.fillStyle = "white";
+                    ctx.font = "bold 16px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText("進化ステーション", screen.x, screen.y - 85 * screen.scale);
+                }
+            });
+
+            // 情報屋 (未来のお店っぽくするよ！)
+            entities.push({
+                y: shopStation.y,
+                depth: worldToScreen(shopStation.x, shopStation.y).depth,
+                draw: () => {
+                    const screen = worldToScreen(shopStation.x, shopStation.y);
+                    if (screen.scale < 0) return;
+                    ctx.save();
+                    ctx.translate(screen.x, screen.y);
+                    ctx.scale(screen.scale, screen.scale);
+
+                    // 足元の影
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+                    ctx.beginPath(); ctx.ellipse(0, 0, 40, 20, 0, 0, Math.PI * 2); ctx.fill();
+
+                    // 1. 3Dカウンター（机）
+                    ctx.fillStyle = '#444'; // 正面
+                    ctx.fillRect(-30, -5, 60, 20);
+                    ctx.fillStyle = '#666'; // 上の面（奥行き）
+                    ctx.beginPath();
+                    ctx.moveTo(-30, -5); ctx.lineTo(30, -5);
+                    ctx.lineTo(20, -15); ctx.lineTo(-20, -15);
+                    ctx.closePath(); ctx.fill();
+
+                    // 2. ホログラムディスプレイ
+                    const hover = Math.sin(performance.now() / 300) * 5;
+                    ctx.fillStyle = 'rgba(0, 204, 255, 0.4)';
+                    ctx.fillRect(-20, -45 + hover, 40, 25);
+                    ctx.strokeStyle = '#00ccff';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(-20, -45 + hover, 40, 25);
+
+                    // ディスプレイの中の線
+                    ctx.beginPath();
+                    ctx.moveTo(-15, -35 + hover); ctx.lineTo(15, -35 + hover);
+                    ctx.moveTo(-15, -30 + hover); ctx.lineTo(5, -30 + hover);
+                    ctx.stroke();
+
+                    ctx.restore();
+                    ctx.fillStyle = "white";
+                    ctx.font = "bold 16px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText("情報屋", screen.x, screen.y - 70 * screen.scale);
+                }
+            });
+
+            // ポータル (吸い込まれるようなワープゲートだよ！)
+            portal.angle += 0.05;
+            entities.push({
+                y: portal.y,
+                depth: worldToScreen(portal.x, portal.y).depth,
+                draw: () => {
+                    const screen = worldToScreen(portal.x, portal.y);
+                    if (screen.scale < 0) return;
+                    ctx.save();
+                    ctx.translate(screen.x, screen.y);
+                    ctx.scale(screen.scale, screen.scale);
+
+                    // 奥行きのあるリングを何重にも描くよ
+                    for (let i = 0; i < 5; i++) {
+                        const s = 1 - (i * 0.15); // 奥にいくほど小さく
+                        const alpha = 1 - (i * 0.2);
+                        ctx.beginPath();
+                        // 縦向きのリング
+                        ctx.ellipse(0, -portal.radius * 0.5, portal.radius * s, portal.radius * 1.2 * s, portal.angle + (i * 0.2), 0, Math.PI * 2);
+                        ctx.strokeStyle = `rgba(68, 136, 255, ${alpha})`;
+                        ctx.lineWidth = 4 - i;
+                        ctx.stroke();
+                    }
+
+                    // 中心で光るコア
+                    const pulse = 0.8 + Math.sin(performance.now() / 200) * 0.2;
+                    const grad = ctx.createRadialGradient(0, -portal.radius * 0.5, 0, 0, -portal.radius * 0.5, portal.radius * 0.5);
+                    grad.addColorStop(0, '#fff');
+                    grad.addColorStop(1, 'rgba(68, 136, 255, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(0, -portal.radius * 0.5, portal.radius * 0.6 * pulse, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.restore();
+                    ctx.fillStyle = "#4488ff";
+                    ctx.font = "bold 18px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText("戦場へGO!", screen.x, screen.y - 120 * screen.scale);
+                }
+            });
+
+            const dxUp = player.x - upgradeStation.x;
+            const dyUp = player.y - upgradeStation.y;
+            if (Math.sqrt(dxUp * dxUp + dyUp * dyUp) < upgradeStation.size) showUpgradeScreen();
+            else hideUpgradeScreen();
+
+            const dxShop = player.x - shopStation.x;
+            const dyShop = player.y - shopStation.y;
+            if (Math.sqrt(dxShop * dxShop + dyShop * dyShop) < shopStation.size) showManual();
+            else hideManual();
+
+            const dxP = player.x - portal.x;
+            const dyP = player.y - portal.y;
+            if (Math.sqrt(dxP * dxP + dyP * dyP) < portal.radius + 20) startBattle();
+
+            return entities;
+        }
+
+        function startBattle() {
+            gameState = STATE.BATTLE;
+            score = 0;
+            scoreElement.innerText = score;
+            levelElement.innerText = level;
+            turretCountElement.innerText = 0;
+            enemies = [];
+            turrets = [];
+            bullets = [];
+            player.x = width / 2;
+            player.y = height / 2;
+        }
+
+        function checkLevelUp() {
+            if (score % 10 === 0) {
+                level++;
+                levelElement.innerText = level;
+                levelUpToast.style.display = 'block';
+                setTimeout(() => {
+                    levelUpToast.style.display = 'none';
+                }, 1500);
+            }
+        }
+
+        // --- メインループ ---
+        function gameLoop(now) {
+            // ロビーに戻る (Zキー)
+            if (keys['KeyZ']) {
+                if (gameState === STATE.BATTLE) {
+                    // バトル中に戻る場合はリザルトを表示
+                    endGame(true);
+                    keys['KeyZ'] = false; // 連続入力を防ぐ
+                } else if (gameState === STATE.GAMEOVER) {
+                    // リザルト画面で押した場合はロビーに戻る
+                    gameState = STATE.LOBBY;
+                    gameOverScreen.style.display = 'none';
+                    levelUpToast.style.display = 'none';
+                    hideUpgradeScreen();
+                    enemies = [];
+                    turrets = [];
+                    bullets = [];
+                    turretCountElement.innerText = 0;
+                    player.x = width / 2;
+                    player.y = height / 2;
+                }
+            }
+
+            if (gameState === STATE.GAMEOVER) {
+                // ゲームオーバー時は背景だけ描き続ける
+                ctx.fillStyle = '#000';
+                ctx.fillRect(0, 0, width, height);
+                stars.forEach(star => {
+                    ctx.fillStyle = `rgba(255, 255, 255, ${star.opacity})`;
+                    ctx.beginPath();
+                    ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+                requestAnimationFrame(gameLoop);
+                return;
+            }
+
+            // --- 背景の描画 (3Dグリッド) ---
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, width, height);
+
+            // カメラの回転操作 (Qキーのみで一方向に回転)
+            if (keys['KeyQ']) cameraAngle -= 0.03;
+
+            // 地面のグリッドを描画 (回転に対応)
+            ctx.strokeStyle = '#004400';
+            ctx.lineWidth = 1;
+            for (let i = -10; i <= 10; i++) {
+                // 横線
+                const p1 = worldToScreen(player.x - 1000, player.y + i * 100);
+                const p2 = worldToScreen(player.x + 1000, player.y + i * 100);
+                if (p1.scale > 0 && p2.scale > 0) {
+                    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+                }
+                // 縦線
+                const p3 = worldToScreen(player.x + i * 100, player.y - 1000);
+                const p4 = worldToScreen(player.x + i * 100, player.y + 1000);
+                if (p3.scale > 0 && p4.scale > 0) {
+                    ctx.beginPath(); ctx.moveTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.stroke();
+                }
+            }
+
+            const moveSpeed = PLAYER_SPEED; // 回転カメラでは一定の速度でOK
+
+            if (keys['ArrowUp']) {
+                player.x -= Math.sin(cameraAngle) * moveSpeed;
+                player.y -= Math.cos(cameraAngle) * moveSpeed;
+            }
+            if (keys['ArrowDown']) {
+                player.x += Math.sin(cameraAngle) * moveSpeed;
+                player.y += Math.cos(cameraAngle) * moveSpeed;
+            }
+            if (keys['ArrowLeft']) {
+                player.x -= Math.cos(cameraAngle) * moveSpeed;
+                player.y += Math.sin(cameraAngle) * moveSpeed;
+            }
+            if (keys['ArrowRight']) {
+                player.x += Math.cos(cameraAngle) * moveSpeed;
+                player.y -= Math.sin(cameraAngle) * moveSpeed;
+            }
+
+            // ジャンプ
+            if (keys['Space'] && player.z === 0) player.vz = JUMP_FORCE;
+            player.z += player.vz;
+            player.vz += GRAVITY;
+            if (player.z > 0) { player.z = 0; player.vz = 0; }
+
+            if (gameState === STATE.LOBBY) {
+                const drawList = drawLobby();
+                drawList.push({ depth: 0, draw: () => drawPlayer() });
+                drawList.sort((a, b) => a.depth - b.depth);
+                drawList.forEach(item => item.draw());
+                secretContainer.style.display = 'block';
+            } else if (gameState === STATE.BATTLE) {
+                secretContainer.style.display = 'none';
+                if (keys['KeyE'] && now - player.lastTurretTime > TURRET_COOLDOWN) {
+                    if (turrets.length < MAX_TURRETS) {
+                        turrets.push(new Turret(player.x, player.y));
+                        player.lastTurretTime = now;
+                        turretCountElement.innerText = turrets.length;
+                    }
+                }
+
+                let spawnProb = isEnemyHellMode ? 0.2 : 0.02;
+                if (Math.random() < spawnProb) {
+                    if (enemies.length < 50) enemies.push(new Enemy());
+                }
+
+                const drawList = [];
+                turrets.forEach(turret => {
+                    turret.update(now);
+                    drawList.push({ depth: worldToScreen(turret.x, turret.y).depth, draw: () => turret.draw() });
+                });
+                enemies.forEach(enemy => {
+                    enemy.update();
+                    drawList.push({ depth: worldToScreen(enemy.x, enemy.y).depth, draw: () => enemy.draw() });
+                });
+                drawList.push({ depth: 0, draw: () => drawPlayer() });
+
+                drawList.sort((a, b) => a.depth - b.depth);
+                drawList.forEach(item => item.draw());
+
+                drawBullets(now);
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        function drawPlayer() {
+            // 回転カメラではプレイヤーは常に画面中央(worldX=player.x, worldY=player.y)
+            const screen = worldToScreen(player.x, player.y, player.z);
+
+            ctx.save();
+            ctx.translate(screen.x, screen.y);
+            ctx.scale(screen.scale, screen.scale);
+
+            // 影
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+            ctx.beginPath(); ctx.ellipse(0, player.z * screen.scale, 20, 10, 0, 0, Math.PI * 2); ctx.fill();
+
+            // タンクの体 (後ろから見た立体)
+            ctx.fillStyle = '#444'; // 上面 (少し暗い)
+            ctx.fillRect(-15, -25 + player.z, 30, 15);
+            ctx.fillStyle = '#666'; // 背面 (カメラに向かっている面)
+            ctx.fillRect(-15, -10 + player.z, 30, 10);
+
+            // タンクの砲塔 (奥に向かって伸びている)
+            ctx.fillStyle = '#222';
+            ctx.beginPath();
+            ctx.moveTo(-4, -20 + player.z);
+            ctx.lineTo(-2, -45 + player.z); // 奥へ細くなる
+            ctx.lineTo(2, -45 + player.z);
+            ctx.lineTo(4, -20 + player.z);
+            ctx.fill();
+
+            // タンクの頭 (後ろから)
+            ctx.beginPath();
+            ctx.arc(0, -20 + player.z, 10, 0, Math.PI * 2);
+            ctx.fillStyle = '#eeba99'; // 少し影になった色
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawBullets(now) {
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+
+                // 途中で止まる処理 (SENTINEL用)
+                if (!b.isLaserEffect && (!b.stopTime || now - b.startTime < b.stopTime)) {
+                    b.x += b.vx;
+                    b.y += b.vy;
+                }
+
+                // 赤の斬撃の特殊効果：軌道から8方向に小さな斬撃を放出
+                if (b.isClaw && !b.isSub) {
+                    b.lastTrailTime = b.lastTrailTime || now;
+                    if (now - b.lastTrailTime > 200) {
+                        for (let j = 0; j < 8; j++) {
+                            const subAngle = j * (Math.PI / 4);
+                            bullets.push({
+                                x: b.x, y: b.y,
+                                vx: Math.cos(subAngle) * 15,
+                                vy: Math.sin(subAngle) * 15,
+                                radius: 5, hitsLeft: 3, color: '#ff6666',
+                                startTime: now, duration: 400, isClaw: true, isSub: true, angle: subAngle
+                            });
+                        }
+                        b.lastTrailTime = now;
+                    }
+                }
+
+                // レーザーエフェクト
+                if (b.isLaserEffect) {
+                    const maxLength = Math.max(width, height) * 1.5;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.lineWidth = b.life;
+                    ctx.strokeStyle = `rgba(255, 0, 0, ${b.life / 10})`;
+                    ctx.shadowBlur = 20;
+                    ctx.shadowColor = "red";
+                    ctx.moveTo(b.x, b.y);
+                    ctx.lineTo(b.x + Math.cos(b.laserAngle) * maxLength, b.y + Math.sin(b.laserAngle) * maxLength);
+                    ctx.stroke();
+                    ctx.restore();
+                    b.life--;
+                    if (b.life <= 0) bullets.splice(i, 1);
+                    continue;
+                }
+
+                if (b.x < 0 || b.x > width || b.y < 0 || b.y > height) {
+                    bullets.splice(i, 1);
+                    continue;
+                }
+
+                if (b.duration && now - b.startTime > b.duration) {
+                    bullets.splice(i, 1);
+                    continue;
+                }
+
+                // 描画
+                const screen = worldToScreen(b.x, b.y, 0); // 弾は簡易的に高さ0で計算
+                if (screen.scale < 0) continue;
+
+                ctx.save();
+                ctx.translate(screen.x, screen.y);
+                ctx.scale(screen.scale, screen.scale);
+
+                if (b.isSentinel) {
+                    ctx.rotate(b.angle + cameraAngle); // カメラ回転分も加味
+                    ctx.beginPath();
+                    ctx.moveTo(b.radius * 1.5, 0);
+                    ctx.lineTo(-b.radius, b.radius);
+                    ctx.lineTo(-b.radius, -b.radius);
+                    ctx.closePath();
+                } else if (b.isClaw) {
+                    ctx.rotate(b.angle + cameraAngle);
+                    ctx.lineWidth = 3;
+                    ctx.strokeStyle = '#ff0000';
+                    ctx.beginPath();
+                    for (let offset of [-5, 0, 5]) {
+                        ctx.moveTo(-b.radius, offset);
+                        ctx.quadraticCurveTo(b.radius, offset, -b.radius, offset + 10);
+                    }
+                    ctx.stroke();
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+                }
+                ctx.fillStyle = b.color;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = b.color;
+                ctx.fill();
+                ctx.restore();
+                ctx.shadowBlur = 0;
+
+                // 敵との当たり判定
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const e = enemies[j];
+                    const dx = b.x - e.x;
+                    const dy = b.y - e.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < b.radius + e.radius) {
+                        enemies.splice(j, 1);
+                        score++;
+                        scoreElement.innerText = score;
+                        money += Math.floor(Math.random() * 10) + 1;
+                        moneyElement.innerText = money;
+                        b.hitsLeft--;
+                        checkLevelUp();
+                        if (b.hitsLeft <= 0) {
+                            bullets.splice(i, 1);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ゲーム開始
+        requestAnimationFrame(gameLoop);
+
+        // サービスワーカーを登録（とうろく）して、アプリとして動くようにするよ
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').then((reg) => {
+                    console.log('PWAの準備ができたよ！', reg.scope);
+                }).catch((err) => {
+                    console.log('PWAの準備に失敗しちゃった...', err);
+                });
+            });
+        }
+    </script>
+</body>
+
+</html>
